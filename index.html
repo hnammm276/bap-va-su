@@ -511,7 +511,7 @@ const Sync = {
     try {
       const r = await fetch(`${CFG.url.replace(/\/+$/, '')}/rest/v1/rpc/${fn}`, {
         method: 'POST', signal: ctrl.signal,
-        headers: { 'apikey': CFG.key, 'Authorization': 'Bearer ' + CFG.key, 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'apikey': CFG.key, 'Content-Type': 'application/json' }, /^eyJ/.test(CFG.key) ? { 'Authorization': 'Bearer ' + CFG.key } : {}),
         body: JSON.stringify(body)
       });
       if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 180)}`);
@@ -1476,14 +1476,14 @@ function openSync() {
   const sh = openSheet(`${sheetHead('đồng bộ hai máy')}
     <p class="note-p" style="margin:0 2px 10px">dán hai thông tin từ dự án supabase miễn phí của bạn. file hướng dẫn kèm theo app có từng bước.</p>
     <p class="lbl">project url</p>${fieldRow('yUrl', 'https://abcxyz.supabase.co', st.url, 'inputmode="url" autocapitalize="off" spellcheck="false"')}
-    <p class="lbl">anon key</p><label class="field"><textarea id="yKey" rows="3" placeholder="khóa công khai anon public" spellcheck="false">${esc(st.key)}</textarea></label>
+    <p class="lbl">publishable key</p><label class="field"><textarea id="yKey" rows="3" placeholder="sb_publishable_… (hoặc khóa anon kiểu cũ)" spellcheck="false" autocapitalize="off">${esc(st.key)}</textarea></label>
     <p class="lbl">mã nhà</p>${fieldRow('yHome', 'nha-...', st.home, 'autocapitalize="off" spellcheck="false"')}
     <div class="chips" style="margin-top:8px"><button type="button" class="chip" data-gen>tạo mã mới</button></div>
     <p class="note-p">hai máy phải dùng cùng mã nhà. ai có mã và khóa này là xem được sổ, nên đừng đăng lên chỗ công khai.</p>
     <div class="actions"><button class="btn" data-test>kiểm tra kết nối</button><button class="btn primary" data-save>lưu</button></div>
     ${Sync.on() ? `<div class="actions" style="margin-top:10px"><button class="btn warn-text full" data-off>tắt đồng bộ trên máy này</button></div>` : ''}`);
   const el = sh.el;
-  const read = () => ({ url: $('#yUrl', el).value.trim().replace(/\/+$/, ''), key: $('#yKey', el).value.trim(), home: $('#yHome', el).value.trim() });
+  const read = () => ({ url: $('#yUrl', el).value.trim().replace(/\/+$/, ''), key: $('#yKey', el).value.replace(/\s+/g, ''), home: $('#yHome', el).value.trim() });
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-gen]')) { $('#yHome', el).value = newHomeCode(); return; }
     if (e.target.closest('[data-test]') || e.target.closest('[data-save]')) {
@@ -1498,7 +1498,7 @@ function openSync() {
         else toast('kết nối tốt');
       } catch (err) {
         Object.assign(CFG, old);
-        toast('không kết nối được. kiểm tra địa chỉ, khóa và bước chạy sql.');
+        toast(/invalid|jwt|401|403/i.test(String(err && err.message)) ? 'khóa chưa đúng, chép lại publishable key nhé' : /404|function|nha_pull/i.test(String(err && err.message)) ? 'chưa thấy hàm của app, chạy lại file sql nhé' : 'không kết nối được, kiểm tra địa chỉ và mạng');
       }
       return;
     }
