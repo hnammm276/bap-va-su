@@ -7,8 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="bắp và Su">
-<meta name="theme-color" content="#FFD96A" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#3A2E12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFB8D2">
+<meta name="color-scheme" content="light only">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="nhà của bắp và Su: việc nhà, bảo trì máy móc, đồ dùng còn lại và hóa đơn, dùng chung hai người.">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17,23 +17,15 @@
 <title>bắp và Su</title>
 <style>
 :root{
-  --bg:#FFFAEB;--paper:#FFFFFF;--ink:#3B2C10;--muted:#85704A;--faint:#B9A67C;
-  --line:rgba(59,44,16,.10);--line-strong:rgba(59,44,16,.18);
-  --pri:#FFC83D;--link:#9A6200;--pri-soft:#FFF0C4;--on-pri:#3B2700;--head:#FFD96A;--head-ink:#4A3300;--head-btn:rgba(255,255,255,.5);--tile:#FFE79A;
+  --bg:#FFF6FA;--paper:#FFFFFF;--ink:#3D1F2D;--muted:#8C6679;--faint:#C29DAF;
+  --line:rgba(61,31,45,.10);--line-strong:rgba(61,31,45,.18);
+  --pri:#FF8DB8;--link:#C0336F;--pri-soft:#FFE0EC;--on-pri:#4A0F28;--head:#FFB8D2;--head-ink:#560F32;--head-btn:rgba(255,255,255,.5);--tile:#FFD2E3;
   --gold:#B4560E;--gold-soft:#FFE6CF;--corn:#FFD34D;--red:#D2453A;--red-soft:#FFE3DE;
-  --field:#FFF4D6;
-  --tabbg:rgba(255,255,255,.92);--shadow:0 1px 2px rgba(59,44,16,.06);
+  --field:#FFEEF5;
+  --tabbg:rgba(255,255,255,.92);--shadow:0 1px 2px rgba(61,31,45,.06);
   --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
-  --tabh:58px;color-scheme:light dark
+  --tabh:58px;color-scheme:light
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#1C160B;--paper:#2A2213;--ink:#FBF3DF;--muted:#CDBB93;--faint:#93825F;
-  --line:rgba(251,243,223,.10);--line-strong:rgba(251,243,223,.18);
-  --pri:#FFC83D;--link:#FFD36B;--pri-soft:#43361A;--on-pri:#3B2700;--head:#3A2E12;--head-ink:#FFE9B0;--head-btn:rgba(255,255,255,.14);--tile:#4A3B18;
-  --gold:#FFAE6B;--gold-soft:#45301C;--corn:#FFD34D;--red:#FF8E7A;--red-soft:#4A2620;
-  --field:#34291A;
-  --tabbg:rgba(42,34,19,.92);--shadow:none
-}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:var(--bg)}
 body{color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
@@ -195,16 +187,16 @@ button.check:active{transform:scale(.9)}
 .bars span{font-size:10px;color:var(--faint)}
 
 /* bảng trượt */
-.scrim{position:fixed;inset:0;z-index:40;background:rgba(40,28,6,.44);opacity:0;transition:opacity .28s}
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(60,15,35,.44);opacity:0;transition:opacity .28s}
 .scrim.show{opacity:1}
-.sheet{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:41;max-width:560px;margin:0 auto;max-height:calc(100% - var(--safe-t) - 12px - var(--kb,0px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px calc(var(--safe-b) + 16px);border-radius:20px 20px 0 0;background:var(--paper);box-shadow:0 -8px 30px rgba(40,28,6,.2);transform:translateY(105%);transition:transform .34s cubic-bezier(.22,.9,.3,1)}
+.sheet{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:41;max-width:560px;margin:0 auto;max-height:calc(100% - var(--safe-t) - 12px - var(--kb,0px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:6px 16px calc(var(--safe-b) + 16px);border-radius:20px 20px 0 0;background:var(--paper);box-shadow:0 -8px 30px rgba(60,15,35,.2);transform:translateY(105%);transition:transform .34s cubic-bezier(.22,.9,.3,1)}
 .sheet.show{transform:none}
 .grab{width:36px;height:5px;margin:2px auto 8px;border-radius:3px;background:var(--line-strong)}
 .sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;margin-bottom:6px}
 .sheet-h h3{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .x{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--field);color:var(--muted);font-size:15px;font-weight:700}
 .actions{display:flex;gap:10px;margin-top:18px}
-.sheet>.actions:last-child{position:sticky;bottom:-2px;z-index:2;padding:10px 0;background:var(--paper);box-shadow:0 -12px 16px -12px rgba(40,28,6,.22)}
+.sheet>.actions:last-child{position:sticky;bottom:-2px;z-index:2;padding:10px 0;background:var(--paper);box-shadow:0 -12px 16px -12px rgba(60,15,35,.22)}
 .actions .btn{flex:1}
 .ask h3{font-size:19px;font-weight:700;margin:4px 2px 6px}
 .ask p{font-size:15px;line-height:1.5;color:var(--muted);margin:0 2px}
@@ -215,7 +207,7 @@ button.check:active{transform:scale(.9)}
 @keyframes nudge{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .nudge{animation:nudge .36s}
 
-.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + var(--safe-b) + 30px);z-index:60;max-width:calc(100vw - 32px);padding:11px 16px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translate(-50%,8px);transition:opacity .2s,transform .2s;pointer-events:none;box-shadow:0 8px 24px rgba(40,28,6,.24)}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + var(--safe-b) + 30px);z-index:60;max-width:calc(100vw - 32px);padding:11px 16px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translate(-50%,8px);transition:opacity .2s,transform .2s;pointer-events:none;box-shadow:0 8px 24px rgba(60,15,35,.24)}
 .toast.up{top:calc(var(--safe-t) + 14px);bottom:auto;transform:translate(-50%,-8px)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
@@ -386,7 +378,7 @@ function put(obj) {
 function patch(id, fields) { const x = S.items[id]; if (!x) return null; return put(Object.assign({}, x, fields)); }
 function remove(id) { const x = S.items[id]; if (!x) return; S.items[id] = { id, kind: x.kind, del: true, up: Date.now(), dirty: true }; save(); Sync.soon(); }
 
-const SEED_MEMBERS = [['m-bap', 'bắp', '🌽', 0], ['m-su', 'su', '👨', 1], ['m-meo', 'mèo', '🐱', 2], ['m-chung', 'chung', '🏠', 3]];
+const SEED_MEMBERS = [['m-bap', 'bắp', '🌽', 0], ['m-su', 'su', '🎱', 1], ['m-meo', 'mèo', '🐱', 2], ['m-chung', 'chung', '🏠', 3]];
 function seedMembers(force = false) {
   if (!force && Object.values(S.items).some(x => !x.del)) return false;
   let added = false;
@@ -407,7 +399,8 @@ function migrateMembers() {
     if (Object.keys(ch).length) { Object.assign(m, ch, { up: Date.now(), dirty: true }); return true; }
   };
   let n = 0;
-  if (fix('m-su', { icon: '🥬', color: '#17935F' }, { icon: '👨', color: '#2E7FD4' })) n++;
+  if (fix('m-su', { icon: '🥬', color: '#17935F' }, { icon: '🎱', color: '#2E7FD4' })) n++;
+  if (fix('m-su', { icon: '👨' }, { icon: '🎱' })) n++;
   if (fix('m-meo', { color: '#2E7FD4' }, { color: '#C94F8F' })) n++;
   if (fix('m-bap', { color: '#D08F10' }, { color: '#E0A100' })) n++;
   if (fix('m-chung', { color: '#7A5FD4' }, { color: '#7A5FD4' })) n++;
@@ -965,7 +958,7 @@ const EMOJI_SETS = {
   thing: '❄️ 🧺 🧊 📺 💻 🔌 🚿 🪠 🛵 🚗 🚲 🛋️ 🛏️ 🪑 📄 🪪 🏠 🔑 📱 ⚙️'.split(' '),
   supply: '🧻 🧼 🧴 🧽 🧺 🍚 🧂 🫗 🥛 ☕ 🍜 💊 🩹 🩺 🪥 🧯 🔋 💡 🐕 🐈'.split(' '),
   bill: '⚡ 💧 🌐 📺 📱 🗑️ 🏢 🛡️ 🧾 🏦'.split(' '),
-  member: '🌽 👨 👩 🐱 🏠 👦 👧 🧒 👵 👴 🐶 🐰 🐻 🧸 🌸 ⭐'.split(' ')
+  member: '🌽 🎱 🐱 🏠 👨 👩 👦 👧 🧒 👵 👴 🐶 🐰 🐻 🧸 🌸'.split(' ')
 };
 const emojiPicker = (set, cur) => `<p class="lbl">biểu tượng</p>
   <div class="chips scroll" data-emojibox>${EMOJI_SETS[set].map(e => `<button type="button" class="chip ${e === cur ? 'on' : ''}" data-emo="${e}" aria-label="chọn ${e}">${e}</button>`).join('')}</div>
