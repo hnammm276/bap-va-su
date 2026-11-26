@@ -141,7 +141,8 @@ button.check:active{transform:scale(.9)}
 .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:2px;border-radius:10px;background:var(--field)}
 .seg button{height:32px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted);text-align:center;white-space:nowrap}
 .seg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
-.seg.wide{display:grid;width:100%}
+.seg.wide{display:grid;width:100%;grid-auto-columns:minmax(0,1fr)}
+.seg.wide button{min-width:0;height:auto;min-height:32px;padding:5px 6px;white-space:normal;line-height:1.2}
 .segwrap{margin:14px 16px 0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
@@ -159,7 +160,14 @@ button.check:active{transform:scale(.9)}
 .lbl:first-child{margin-top:8px}
 .note-p{margin:9px 4px 0;font-size:13px;line-height:1.5;color:var(--muted)}
 .note-p a{color:var(--link)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid2>*{min-width:0}
+.field input,.field select{width:100%}
+.paytag{flex:none;min-height:32px;padding:6px 11px;border-radius:16px;font-size:13px}
+.paytag:active{transform:scale(.95)}
+.dline{gap:8px}
+.dline .dname{flex:1;min-width:0;border:0;background:none;outline:none;font-size:16px;font-weight:600;color:var(--ink)}
+.dline input[type=date]{flex:0 0 auto;width:138px;min-width:0;border:0;border-radius:9px;padding:6px 8px;background:var(--field);outline:none;font-size:15px;color:var(--ink)}
 .search{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:12px;background:var(--field);color:var(--muted)}
 .search svg{width:19px;height:19px;flex:none}
 .search input{flex:1;min-width:0;height:100%;border:0;background:transparent;outline:none;color:var(--ink);-webkit-appearance:none;appearance:none}
@@ -245,6 +253,7 @@ const short = n => {
 const pad2 = n => String(n).padStart(2, '0');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').trim();
+const moneyVal = v => +String(v ?? '').replace(/\D/g, '').slice(0, 13) || 0;
 const num = v => { const n = +String(v ?? '').replace(/[^\d.-]/g, ''); return isFinite(n) ? n : 0; };
 const clampStr = (v, n) => String(v ?? '').slice(0, n);
 const firstGrapheme = s => {
@@ -444,18 +453,15 @@ const catIn = (g, id) => catList(g).find(x => x[0] === id) || catList(g)[0];
 const thingCat = id => catIn('thing', id);
 const supGroup = id => catIn('supply', id);
 const catUsed = (g, id) => g === 'thing' ? all('thing').filter(x => (x.cat || 'thietbi') === id).length : all('supply').filter(x => (x.grp || 'nha') === id).length;
-const BILL_PRESETS = [['tiền điện', '⚡', 'kwh', true], ['tiền nước', '💧', 'm³', true], ['internet', '🌐', '', false], ['truyền hình', '📺', '', false], ['điện thoại', '📱', '', false], ['rác, vệ sinh', '🗑️', '', false], ['phí chung cư', '🏢', '', false], ['bảo hiểm', '🛡️', '', false]];
+const BILL_PRESETS = [['tiền điện', '⚡'], ['tiền nước', '💧'], ['internet', '🌐'], ['truyền hình', '📺'], ['điện thoại', '📱'], ['rác, vệ sinh', '🗑️'], ['phí chung cư', '🏢'], ['bảo hiểm', '🛡️'], ['tiền nhà', '🏠'], ['học phí', '🎒']];
 
 const supplyLow = s => (+s.min > 0 && +s.qty <= +s.min);
 const supplyOut = s => +s.qty <= 0;
 const readOf = (billId, ym) => all('read').find(r => r.billId === billId && r.ym === ym) || null;
 const readsOf = billId => all('read').filter(r => r.billId === billId).sort((a, b) => a.ym.localeCompare(b.ym));
-function billDue(b, ym) {
-  const day = Math.max(1, Math.min(31, +b.dueDay || 0));
-  if (!b.dueDay) return '';
-  const [y, m] = ym.split('-').map(Number);
-  return `${ym}-${pad2(Math.min(day, daysIn(y, m)))}`;
-}
+// số tiền của một hóa đơn trong tháng: lấy số đã ghi riêng tháng đó, không có thì lấy số tiền đóng thường lệ
+const billAmt = (b, ym) => { const r = readOf(b.id, ym); return r && +r.amt ? +r.amt : +b.amt || 0; };
+const billPaid = (b, ym) => { const r = readOf(b.id, ym); return !!(r && r.paid); };
 
 /* việc đến hạn, gom từ mọi mục */
 function dueFeed(horizon = 10) {
@@ -479,15 +485,6 @@ function dueFeed(horizon = 10) {
     const d = dayDiff(s.exp, t);
     if (d > Math.max(horizon, 20)) continue;
     out.push({ type: 'supply', id: s.id, date: s.exp, title: `${d < 0 ? 'hết hạn' : 'sắp hết hạn'}: ${s.name}`, sub: supGroup(s.grp)[1], icon: supGroup(s.grp)[2] });
-  }
-  for (const b of all('bill')) {
-    const due = billDue(b, ym);
-    if (!due) continue;
-    const r = readOf(b.id, ym);
-    if (r && r.paid) continue;
-    const d = dayDiff(due, t);
-    if (d > Math.min(horizon, 7)) continue;
-    out.push({ type: 'bill', id: b.id, date: due, title: `đóng ${b.name.toLowerCase()}`, sub: ymLabel(ym), icon: b.icon || '🧾', who: b.who });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || String(a.title).localeCompare(String(b.title), 'vi'));
 }
@@ -639,13 +636,13 @@ function dueRow(x) {
     <button class="main" ${act}><span class="t wrap">${esc(x.title)}</span><span class="s">${esc(sub)}</span></button>
     ${x.who ? whoChip(x.who) : ''}</div>`;
 }
-function taskRow(k) {
+function taskRow(k, showWho = true) {
   const sub = [k.done ? 'đã xong ' + dayName(k.doneAt || k.due) : whenText(k.due), repText(k.rep), k.thingId && get(k.thingId) ? get(k.thingId).name : '', k.note].filter(Boolean).join(' · ');
   const st = k.done ? '' : stateOf(k.due);
   return `<div class="row has-ico due ${st} ${k.done ? 'done-row' : ''}" data-row="${k.id}">
     <button class="check ${k.done ? 'on' : ''}" data-act="${k.done ? 'undotask' : 'donetask'}" data-id="${k.id}" aria-label="${k.done ? 'bỏ đánh dấu xong' : 'đánh dấu xong'} ${esc(k.title)}">${IC.check}</button>
     <button class="main" data-act="opentask" data-id="${k.id}"><span class="t wrap">${esc(k.title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>
-    ${k.who ? whoChip(k.who) : ''}</div>`;
+    ${showWho && k.who ? whoChip(k.who) : ''}</div>`;
 }
 function supplyRow(s) {
   const low = supplyLow(s), out = supplyOut(s);
@@ -671,6 +668,8 @@ function viewHome() {
   if (over.length) subBits.push(`${over.length} việc đã trễ`);
   if (soon.length) subBits.push(`${soon.length} việc trong 10 ngày tới`);
   if (low.length) subBits.push(`${low.length} món sắp hết`);
+  const unpaid = all('bill').filter(b => !billPaid(b, t.slice(0, 7))).length;
+  if (unpaid) subBits.push(`${unpaid} hóa đơn chưa đóng`);
   const ms = members();
   const cnt = id => feed.filter(x => x.date <= t && x.who === id).length;
   let h = `<section class="hero"><p class="line">${line}</p>
@@ -702,24 +701,32 @@ function welcome() {
 /* ================= việc ================= */
 function viewTasks() {
   const ms = members(), t = today();
+  const whoOf = k => (k.who && get(k.who) ? k.who : '');
   let list = all('task');
-  if (ui.taskWho !== 'all') list = list.filter(k => k.who === ui.taskWho);
+  if (ui.taskWho !== 'all') list = list.filter(k => whoOf(k) === (ui.taskWho === 'none' ? '' : ui.taskWho));
   const open = list.filter(k => !k.done), done = list.filter(k => k.done).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
-  const buckets = [['đã trễ', k => isYmd(k.due) && k.due < t], ['hôm nay', k => k.due === t], ['tuần này', k => isYmd(k.due) && k.due > t && dayDiff(k.due, t) <= 7], ['sau đó', k => isYmd(k.due) && dayDiff(k.due, t) > 7], ['chưa hẹn ngày', k => !isYmd(k.due)]];
+  const anyNone = all('task').some(k => !k.done && !whoOf(k));
   let h = ms.length > 1 ? `<div class="segwrap"><div class="chips scroll">
     <button class="chip ${ui.taskWho === 'all' ? 'on' : ''}" data-act="taskwho" data-v="all">tất cả</button>
-    ${ms.map(m => `<button class="chip ${ui.taskWho === m.id ? 'on' : ''}" data-act="taskwho" data-v="${m.id}">${esc(m.name)}</button>`).join('')}
+    ${ms.map(m => `<button class="chip ${ui.taskWho === m.id ? 'on' : ''}" data-act="taskwho" data-v="${m.id}">${m.icon ? esc(m.icon) + ' ' : ''}${esc(m.name)}</button>`).join('')}
+    ${anyNone || ui.taskWho === 'none' ? `<button class="chip ${ui.taskWho === 'none' ? 'on' : ''}" data-act="taskwho" data-v="none">chưa giao</button>` : ''}
   </div></div>` : '';
   if (!open.length && !done.length) {
     h += `<div class="empty"><h2>chưa có việc nào</h2><p>thêm việc một lần như “gọi thợ sửa vòi nước”, hoặc việc định kỳ như “vệ sinh máy lạnh mỗi 3 tháng”.</p><button class="btn primary" data-act="newtask">thêm việc</button></div>`;
     return h;
   }
-  for (const [label, test] of buckets) {
-    const g = open.filter(test).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
-    if (g.length) h += `<div class="sec">${secH(label, '', g.length)}${group(g.map(taskRow).join(''))}</div>`;
+  // trễ nhất lên đầu, rồi tới hôm nay, các ngày sau, việc chưa hẹn ngày nằm cuối
+  const byDate = (a, b) => String(isYmd(a.due) ? a.due : '9999').localeCompare(String(isYmd(b.due) ? b.due : '9999')) || String(a.title).localeCompare(String(b.title), 'vi');
+  const groups = ms.map(m => [m, open.filter(k => whoOf(k) === m.id)]).concat([[null, open.filter(k => !whoOf(k))]]);
+  for (const [m, arr] of groups) {
+    if (!arr.length) continue;
+    const late = arr.filter(k => isYmd(k.due) && k.due < t).length, now = arr.filter(k => k.due === t).length;
+    const title = m ? `${m.icon ? esc(m.icon) + ' ' : ''}${esc(m.name)}` : 'chưa giao';
+    const right = late ? `<span class="tag bad">${late} trễ</span>` : now ? `<span class="tag warn">${now} hôm nay</span>` : '';
+    h += `<div class="sec">${secH(title, right, arr.length)}${group(arr.sort(byDate).map(k => taskRow(k, false)).join(''))}</div>`;
   }
   h += `<div class="sec">${group(rowAdd('newtask', 'thêm việc'))}</div>`;
-  if (done.length) h += `<div class="sec">${secH('đã xong', `<button class="more" data-act="cleardone">dọn danh sách</button>`, done.length)}${group(done.slice(0, 12).map(taskRow).join(''))}</div>`;
+  if (done.length) h += `<div class="sec">${secH('đã xong', `<button class="more" data-act="cleardone">dọn danh sách</button>`, done.length)}${group(done.slice(0, 12).map(k => taskRow(k)).join(''))}</div>`;
   return h;
 }
 
@@ -829,13 +836,13 @@ function viewHouse() {
   /* hóa đơn */
   h += `<div class="sec">${secH('hóa đơn', `<div class="seg"><button data-act="bym" data-v="-1" aria-label="tháng trước">‹</button><button data-act="bym" data-v="0" class="on">${ymLabel(ym).replace('tháng ', 't')}</button><button data-act="bym" data-v="1" aria-label="tháng sau">›</button></div>`)}
     ${group((bills.length ? bills.map(b => {
-      const r = readOf(b.id, ym), prev = readsOf(b.id).filter(x => x.ym < ym).pop();
-      const use = r && prev && +r.idx && +prev.idx ? +r.idx - +prev.idx : 0;
-      const bits = [r && r.amt ? money(r.amt) : '', use ? `${fmt(use)} ${b.unit || ''}`.trim() : '', b.dueDay ? `hạn ngày ${b.dueDay}` : ''].filter(Boolean).join(' · ');
-      return `<button class="row has-ico" data-act="openbill" data-id="${b.id}"><span class="ico">${esc(b.icon || '🧾')}</span>
-        <span class="main"><span class="t">${esc(b.name)}</span><span class="s">${esc(bits) || 'chưa ghi gì tháng này'}</span></span>
-        <span class="tag ${r && r.paid ? 'good' : 'warn'}">${r && r.paid ? 'đã đóng' : 'chưa đóng'}</span></button>`;
-    }).join('') : '<p class="blank">thêm tiền điện, nước, internet để nhớ ngày đóng và xem tháng nào tăng bất thường.</p>') + rowAdd('newbill', 'thêm hóa đơn'))}</div>`;
+      const amt = billAmt(b, ym), paid = billPaid(b, ym), m = b.who && memberOf(b.who);
+      const bits = [amt ? money(amt) : 'chưa có số tiền', m ? m.name + ' đóng' : ''].filter(Boolean).join(' · ');
+      return `<div class="row has-ico"><span class="ico">${esc(b.icon || '🧾')}</span>
+        <button class="main" data-act="openbill" data-id="${b.id}"><span class="t">${esc(b.name)}</span><span class="s">${esc(bits)}</span></button>
+        <button class="paytag tag ${paid ? 'good' : 'warn'}" data-act="paybill" data-id="${b.id}" aria-pressed="${paid}" aria-label="${paid ? 'bỏ đánh dấu đã đóng' : 'đánh dấu đã đóng'} ${esc(b.name)}">${paid ? '✓ đã đóng' : 'chưa đóng'}</button></div>`;
+    }).join('') : '<p class="blank">thêm tiền điện, nước, internet và số tiền hay đóng, mỗi tháng chạm một cái là đánh dấu đã đóng.</p>') + rowAdd('newbill', 'thêm hóa đơn'))}
+    ${bills.length ? `<p class="note-p">tổng ${money(bills.reduce((t, b) => t + billAmt(b, ym), 0))} · đã đóng ${money(bills.filter(b => billPaid(b, ym)).reduce((t, b) => t + billAmt(b, ym), 0))}</p>` : ''}</div>`;
   /* thợ */
   h += `<div class="sec">${secH('thợ và dịch vụ')}
     ${group((pros.length ? pros.sort((a, b) => String(a.name).localeCompare(String(b.name), 'vi')).map(p => `<div class="row has-ico">
@@ -936,10 +943,10 @@ const actionsRow = (saveText, canDelete) => `<div class="actions">${canDelete ? 
 const fieldRow = (id, placeholder, value, attrs = '') => `<label class="field"><input id="${id}" placeholder="${esc(placeholder)}" value="${esc(value ?? '')}" autocomplete="off" ${attrs}></label>`;
 const dateRow = (id, value, label = '') => `<label class="field"><input type="date" id="${id}" value="${esc(value || '')}" aria-label="${esc(label || 'chọn ngày')}"><span class="suf">${esc(label)}</span></label>`;
 const selectRow = (id, opts, value) => `<label class="field"><select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
-const whoPicker = (who, idPrefix = 'w') => {
+const whoPicker = (who, idPrefix = 'w', label = 'ai làm') => {
   const ms = members();
   if (!ms.length) return '';
-  return `<p class="lbl">ai làm</p><div class="chips" id="${idPrefix}Who">
+  return `<p class="lbl">${esc(label)}</p><div class="chips" id="${idPrefix}Who">
     <button type="button" class="chip ${!who ? 'on' : ''}" data-who="">chưa giao</button>
     ${ms.map(m => `<button type="button" class="chip ${who === m.id ? 'on' : ''}" data-who="${m.id}">${esc(m.name)}</button>`).join('')}</div>`;
 };
@@ -1113,18 +1120,23 @@ function openThing(thing, onSaved) {
     <p class="lbl">ngày mua</p>${dateRow('hBought', st.bought)}
     <p class="lbl">hạn cần nhớ</p>
     <div class="group" id="hDates">${datesRows()}</div>
-    <p class="note-p">bảo hành, đăng kiểm, bảo hiểm, hạn hợp đồng. app nhắc trước 30 ngày.</p>
+    <p class="note-p">bảo hành, đăng kiểm, bảo hiểm hay bất cứ hạn nào khác. app nhắc trước 30 ngày.</p>
     ${edit ? `<p class="lbl">việc bảo trì định kỳ</p>${group((tasks.length ? tasks.map(k => `<button class="row has-ico" data-opentask="${k.id}"><span class="ico">${esc(k.icon || '🔧')}</span><span class="main"><span class="t">${esc(k.title)}</span><span class="s">${esc([whenText(k.due), repText(k.rep)].filter(Boolean).join(' · '))}</span></span><span class="chev">›</span></button>`).join('') : '') + rowAdd('addthingtask', 'thêm việc cho thiết bị này'))}
     <p class="lbl">lịch sử sửa chữa</p>${group((fixes.length ? fixes.map(f => `<button class="row has-ico" data-openfix="${f.id}"><span class="ico">${IC.wrench}</span><span class="main"><span class="t">${esc(f.what || 'sửa chữa')}</span><span class="s">${esc([dmy(f.date), f.cost ? money(f.cost) : '', f.proId && get(f.proId) ? get(f.proId).name : ''].filter(Boolean).join(' · '))}</span></span><span class="chev">›</span></button>`).join('') : '<p class="blank">ghi lại mỗi lần sửa để biết máy nào hay hỏng, và lần trước hết bao nhiêu.</p>') + rowAdd('addfix', 'ghi một lần sửa'))}` : ''}
     <p class="lbl">ghi chú</p><label class="field"><textarea id="hNote" rows="2" placeholder="model, số máy, nơi mua…" maxlength="300">${esc(st.note || '')}</textarea></label>
     ${actionsRow(edit ? 'lưu thay đổi' : 'thêm thiết bị', edit)}`;
   }
   function datesRows() {
-    return st.dates.map((d, i) => `<div class="row"><span class="main"><input class="t" data-dlabel="${i}" value="${esc(d.label || '')}" placeholder="tên hạn" maxlength="40" style="border:0;background:none;outline:none;width:100%"></span>
-      <input type="date" data-dymd="${i}" value="${esc(d.ymd || '')}" style="border:0;background:none;outline:none;font-size:15px" aria-label="ngày hết hạn">
+    // gợi ý: mấy hạn hay gặp, cộng với các tên hạn cả nhà đã từng đặt
+    const used = new Set(st.dates.map(d => norm(d.label)));
+    const known = [...new Set(['bảo hành', 'đăng kiểm', 'bảo hiểm', 'hết hạn hợp đồng', 'thay lõi lọc']
+      .concat(all('thing').flatMap(t => (t.dates || []).map(d => String(d.label || '').trim().toLowerCase())).filter(Boolean)))]
+      .filter(l => !used.has(norm(l))).slice(0, 14);
+    return st.dates.map((d, i) => `<div class="row dline"><input class="dname" data-dlabel="${i}" value="${esc(d.label || '')}" placeholder="tên hạn, ví dụ: thay pin" maxlength="40" aria-label="tên hạn">
+      <input type="date" data-dymd="${i}" value="${esc(d.ymd || '')}" aria-label="ngày hết hạn">
       <button class="x" data-drm="${i}" aria-label="bỏ hạn này">✕</button></div>`).join('') +
-      `<div class="row"><span class="main"><span class="s wrap">thêm nhanh</span></span></div>
-       <div style="padding:0 14px 12px"><div class="chips">${['bảo hành', 'đăng kiểm', 'bảo hiểm', 'hết hạn hợp đồng', 'thay lõi lọc'].map(l => `<button type="button" class="chip" data-dadd="${l}">+ ${l}</button>`).join('')}</div></div>`;
+      `<div style="padding:12px 14px"><div class="chips">${known.map(l => `<button type="button" class="chip" data-dadd="${esc(l)}">+ ${esc(l)}</button>`).join('')}
+       <button type="button" class="chip on" data-dnew>+ hạn khác…</button></div></div>`;
   }
   function syncDatesFromDom() {
     $$('[data-dlabel]', el).forEach(i => { const k = +i.dataset.dlabel; if (st.dates[k]) st.dates[k].label = clampStr(i.value, 40); });
@@ -1136,6 +1148,11 @@ function openThing(thing, onSaved) {
   el.addEventListener('click', async e => {
     const add = e.target.closest('[data-dadd]');
     if (add) { syncDatesFromDom(); st.dates.push({ label: add.dataset.dadd, ymd: '' }); $('#hDates', el).innerHTML = datesRows(); return; }
+    if (e.target.closest('[data-dnew]')) {
+      syncDatesFromDom(); st.dates.push({ label: '', ymd: '' }); $('#hDates', el).innerHTML = datesRows();
+      const inputs = $$('[data-dlabel]', el); if (inputs.length) inputs[inputs.length - 1].focus();
+      return;
+    }
     const rm = e.target.closest('[data-drm]');
     if (rm) { syncDatesFromDom(); st.dates.splice(+rm.dataset.drm, 1); $('#hDates', el).innerHTML = datesRows(); return; }
     const ot = e.target.closest('[data-opentask]');
@@ -1187,7 +1204,7 @@ function openFix(fix, thingId) {
   $('#fCost', el).addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 12); e.target.value = d ? fmt(+d) : ''; });
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-save]')) {
-      const data = { kind: 'fix', thingId: st.thingId, what: clampStr($('#fWhat', el).value.trim(), 80) || 'sửa chữa', date: isYmd($('#fDate', el).value) ? $('#fDate', el).value : today(), cost: num($('#fCost', el).value), proId: $('#fPro', el).value, note: clampStr($('#fNote', el).value.trim(), 300) };
+      const data = { kind: 'fix', thingId: st.thingId, what: clampStr($('#fWhat', el).value.trim(), 80) || 'sửa chữa', date: isYmd($('#fDate', el).value) ? $('#fDate', el).value : today(), cost: moneyVal($('#fCost', el).value), proId: $('#fPro', el).value, note: clampStr($('#fNote', el).value.trim(), 300) };
       if (edit) patch(fix.id, data); else put(data);
       sh.close(); render(); toast('đã ghi lần sửa');
       return;
@@ -1240,7 +1257,7 @@ function openShop(item, preset = {}) {
       <div><p class="lbl" style="margin-top:0">số lượng</p><label class="field"><input id="pQty" inputmode="decimal" value="${esc(st.qty)}" aria-label="số lượng"></label></div>
       <div><p class="lbl" style="margin-top:0">đơn vị</p><label class="field"><input id="pUnit" placeholder="chai, kg" value="${esc(st.unit || '')}" maxlength="12"></label></div>
     </div>
-    ${whoPicker(st.who)}
+    ${whoPicker(st.who, 'w', 'ai mua')}
     <p class="lbl">ghi chú</p>${fieldRow('pNote', 'loại nào, mua ở đâu', st.note, 'maxlength="120"')}
     ${actionsRow(edit ? 'lưu thay đổi' : 'thêm vào danh sách', edit)}`);
   const el = sh.el;
@@ -1271,39 +1288,40 @@ function boughtShop(id) {
 /* ================= hóa đơn ================= */
 function openBill(bill) {
   const edit = !!bill;
-  const st = Object.assign({ name: '', icon: '🧾', dueDay: 10, unit: '', meter: false, acct: '', who: '', note: '' }, bill || {});
-  const reads = edit ? readsOf(bill.id).slice(-6) : [];
+  const st = Object.assign({ name: '', icon: '🧾', amt: 0, acct: '', who: '' }, bill || {});
+  const reads = edit ? readsOf(bill.id).filter(r => +r.amt).slice(-6) : [];
   const maxAmt = Math.max(1, ...reads.map(r => +r.amt || 0));
   const sh = openSheet(`${sheetHead(edit ? st.name || 'hóa đơn' : 'thêm hóa đơn')}
     ${!edit ? `<div class="chips" style="margin-bottom:10px">${BILL_PRESETS.map(([n, e2]) => `<button type="button" class="chip" data-preset="${esc(n)}">${e2} ${esc(n)}</button>`).join('')}</div>` : ''}
     ${fieldRow('bName', 'tên hóa đơn', st.name, 'maxlength="40"')}
     ${emojiPicker('bill', st.icon)}
-    <div class="grid2" style="margin-top:14px">
-      <div><p class="lbl" style="margin-top:0">ngày đóng hàng tháng</p><label class="field"><input id="bDay" inputmode="numeric" pattern="[0-9]*" value="${esc(st.dueDay || '')}" aria-label="ngày đóng"><span class="suf">mỗi tháng</span></label></div>
-      <div><p class="lbl" style="margin-top:0">đơn vị đo</p><label class="field"><input id="bUnit" placeholder="kwh, m³" value="${esc(st.unit || '')}" maxlength="8"></label></div>
-    </div>
-    ${whoPicker(st.who)}
+    <p class="lbl">số tiền đóng</p><label class="field"><input id="bAmt" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="${st.amt ? fmt(st.amt) : ''}" aria-label="số tiền đóng"><span class="suf">₫</span></label>
+    <p class="note-p">số tiền thường đóng mỗi tháng. tháng nào khác thì sửa riêng tháng đó.</p>
+    ${whoPicker(st.who, 'w', 'ai đóng')}
     <p class="lbl">mã khách hàng</p>${fieldRow('bAcct', 'không bắt buộc, đừng ghi mật khẩu', st.acct, 'maxlength="40"')}
     ${edit ? `<p class="lbl">mấy tháng gần đây</p>
-      ${group(`<div style="padding:12px 14px">${reads.length ? `<div class="bars">${reads.map(r => `<div><i style="height:${Math.max(6, (+r.amt || 0) / maxAmt * 54).toFixed(0)}px" class="${r.ym === ui.billYm ? 'on' : ''}"></i><span>t${+r.ym.slice(5)}</span></div>`).join('')}</div><p class="note-p">${esc(reads.map(r => `t${+r.ym.slice(5)}: ${r.amt ? short(r.amt) : '—'}`).join('  ·  '))}</p>` : '<p class="s wrap">chưa có số liệu. ghi chỉ số vài tháng để so sánh.</p>'}</div>`)}
-      <div class="actions" style="margin-top:10px"><button class="btn" data-reading>ghi chỉ số tháng này</button></div>` : ''}
+      ${group(`<div style="padding:12px 14px">${reads.length ? `<div class="bars">${reads.map(r => `<div><i style="height:${Math.max(6, (+r.amt || 0) / maxAmt * 54).toFixed(0)}px" class="${r.ym === ui.billYm ? 'on' : ''}"></i><span>t${+r.ym.slice(5)}</span></div>`).join('')}</div><p class="note-p">${esc(reads.map(r => `t${+r.ym.slice(5)}: ${short(r.amt)}`).join('  ·  '))}</p>` : '<p class="s wrap">chưa có tháng nào. đánh dấu đã đóng mỗi tháng là xem lại được ở đây.</p>'}</div>`)}
+      <div class="actions" style="margin-top:10px"><button class="btn" data-reading>sửa số tiền ${ymLabel(ui.billYm)}</button></div>` : ''}
     ${actionsRow(edit ? 'lưu thay đổi' : 'thêm hóa đơn', edit)}`);
   const el = sh.el;
-  bindEmoji(el, st);
+  bindEmoji(el, st); bindWho(el, st);
+  const amtIn = $('#bAmt', el);
+  amtIn.addEventListener('input', () => { const d = amtIn.value.replace(/\D/g, '').slice(0, 12); amtIn.value = d ? fmt(+d) : ''; });
   el.addEventListener('click', async e => {
     const p = e.target.closest('[data-preset]');
     if (p) {
       const found = BILL_PRESETS.find(x => x[0] === p.dataset.preset);
-      $('#bName', el).value = found[0]; $('#bUnit', el).value = found[2]; st.icon = found[1];
+      $('#bName', el).value = found[0]; st.icon = found[1];
       $$('[data-emo]', el).forEach(x => x.classList.toggle('on', x.dataset.emo === st.icon));
       const now = $('[data-emojinow]', el);
       if (now) now.textContent = st.icon;
+      amtIn.focus();
       return;
     }
-    if (e.target.closest('[data-reading]')) { if (saveBill(true)) openReading(bill || get(st.id), ui.billYm); sh.close(); return; }
+    if (e.target.closest('[data-reading]')) { if (saveBill(true)) { sh.close(); openReading(get(bill.id), ui.billYm); } return; }
     if (e.target.closest('[data-save]')) { if (saveBill()) { sh.close(); render(); toast(edit ? 'đã lưu' : 'đã thêm hóa đơn'); } return; }
     if (e.target.closest('[data-del]')) {
-      if (await ask(`xóa “${st.name}”?`, 'các chỉ số đã ghi cũng bị xóa.', 'xóa hóa đơn', true)) {
+      if (await ask(`xóa “${st.name}”?`, 'các tháng đã ghi cũng bị xóa.', 'xóa hóa đơn', true)) {
         readsOf(bill.id).forEach(r => remove(r.id));
         remove(bill.id); sh.close(); render(); toast('đã xóa hóa đơn');
       }
@@ -1312,7 +1330,7 @@ function openBill(bill) {
   function saveBill(quiet = false) {
     const name = clampStr($('#bName', el).value.trim(), 40);
     if (!name) { nudge($('#bName', el).parentElement); toast('đặt tên cho hóa đơn'); return false; }
-    const data = { kind: 'bill', name, icon: st.icon || '🧾', dueDay: Math.max(0, Math.min(31, parseInt($('#bDay', el).value, 10) || 0)), unit: clampStr($('#bUnit', el).value.trim(), 8), who: st.who, acct: clampStr($('#bAcct', el).value.trim(), 40) };
+    const data = { kind: 'bill', name, icon: st.icon || '🧾', amt: moneyVal(amtIn.value), who: st.who, acct: clampStr($('#bAcct', el).value.trim(), 40) };
     if (edit) patch(bill.id, data); else { const it = put(data); st.id = it.id; }
     if (quiet) render();
     return true;
@@ -1321,24 +1339,16 @@ function openBill(bill) {
 function openReading(bill, ym) {
   if (!bill) return;
   const r = readOf(bill.id, ym);
-  const prev = readsOf(bill.id).filter(x => x.ym < ym).pop();
-  const st = Object.assign({ idx: '', amt: '', paid: false }, r || {});
+  const st = { amt: billAmt(bill, ym), paid: !!(r && r.paid) };
   const sh = openSheet(`${sheetHead(`${bill.name} · ${ymLabel(ym)}`)}
-    ${bill.unit ? `<p class="lbl">chỉ số công tơ${prev && prev.idx ? ` (tháng trước ${fmt(prev.idx)})` : ''}</p><label class="field"><input id="rIdx" inputmode="decimal" value="${esc(st.idx)}" placeholder="0"><span class="suf">${esc(bill.unit)}</span></label>
-      <p class="note-p" id="rUse">${prev && prev.idx && st.idx ? `dùng ${fmt(num(st.idx) - num(prev.idx))} ${esc(bill.unit)}` : 'nhập chỉ số mới để tính lượng đã dùng.'}</p>` : ''}
-    <p class="lbl">số tiền</p><label class="field"><input id="rAmt" inputmode="numeric" pattern="[0-9]*" value="${st.amt ? fmt(st.amt) : ''}" placeholder="0"><span class="suf">₫</span></label>
+    <p class="lbl">số tiền tháng này</p><label class="field"><input id="rAmt" inputmode="numeric" pattern="[0-9]*" value="${st.amt ? fmt(st.amt) : ''}" placeholder="0"><span class="suf">₫</span></label>
     <p class="lbl">tình trạng</p>
     <div class="seg wide" id="rPaid"><button type="button" data-paid="0" class="${st.paid ? '' : 'on'}">chưa đóng</button><button type="button" data-paid="1" class="${st.paid ? 'on' : ''}">đã đóng</button></div>
     ${actionsRow('lưu', !!r)}`);
   const el = sh.el;
-  let paid = !!st.paid;
+  let paid = st.paid;
   const amtIn = $('#rAmt', el);
   amtIn.addEventListener('input', () => { const d = amtIn.value.replace(/\D/g, '').slice(0, 12); amtIn.value = d ? fmt(+d) : ''; });
-  const idxIn = $('#rIdx', el);
-  if (idxIn) idxIn.addEventListener('input', () => {
-    const use = prev && prev.idx ? num(idxIn.value) - num(prev.idx) : 0;
-    $('#rUse', el).textContent = use > 0 ? `dùng ${fmt(use)} ${bill.unit}` : 'nhập chỉ số mới để tính lượng đã dùng.';
-  });
   $('#rPaid', el).addEventListener('click', e => {
     const b = e.target.closest('[data-paid]');
     if (!b) return;
@@ -1347,13 +1357,23 @@ function openReading(bill, ym) {
   });
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-save]')) {
-      const data = { kind: 'read', billId: bill.id, ym, idx: idxIn ? num(idxIn.value) : 0, amt: num(amtIn.value), paid };
+      const data = { kind: 'read', billId: bill.id, ym, amt: moneyVal(amtIn.value), paid };
       if (r) patch(r.id, data); else put(data);
-      sh.close(); render(); toast(paid ? 'đã ghi, đánh dấu đã đóng' : 'đã ghi chỉ số');
+      sh.close(); render(); toast(paid ? 'đã lưu, đánh dấu đã đóng' : 'đã lưu');
       return;
     }
     if (e.target.closest('[data-del]') && r && await ask('xóa số liệu tháng này?', '', 'xóa', true)) { remove(r.id); sh.close(); render(); toast('đã xóa'); }
   });
+}
+function togglePaid(id) {
+  const b = get(id);
+  if (!b) return;
+  const ym = ui.billYm, r = readOf(id, ym);
+  const paid = !(r && r.paid);
+  if (r) patch(r.id, { paid, amt: +r.amt || +b.amt || 0 });
+  else put({ kind: 'read', billId: id, ym, amt: +b.amt || 0, paid: true });
+  render();
+  toast(paid ? `đã đóng ${b.name}` : `bỏ đánh dấu ${b.name}`);
 }
 
 /* ================= thợ, thành viên ================= */
@@ -1480,25 +1500,44 @@ function openSync() {
     <p class="lbl">mã nhà</p>${fieldRow('yHome', 'nha-...', st.home, 'autocapitalize="off" spellcheck="false"')}
     <div class="chips" style="margin-top:8px"><button type="button" class="chip" data-gen>tạo mã mới</button></div>
     <p class="note-p">hai máy phải dùng cùng mã nhà. ai có mã và khóa này là xem được sổ, nên đừng đăng lên chỗ công khai.</p>
+    <p class="note-p" id="yMsg" role="status" style="display:none;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--gold-soft);color:var(--ink)"></p>
     <div class="actions"><button class="btn" data-test>kiểm tra kết nối</button><button class="btn primary" data-save>lưu</button></div>
     ${Sync.on() ? `<div class="actions" style="margin-top:10px"><button class="btn warn-text full" data-off>tắt đồng bộ trên máy này</button></div>` : ''}`);
   const el = sh.el;
-  const read = () => ({ url: $('#yUrl', el).value.trim().replace(/\/+$/, ''), key: $('#yKey', el).value.replace(/\s+/g, ''), home: $('#yHome', el).value.trim() });
+  const read = () => {
+    let url = $('#yUrl', el).value.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
+    const dash = /supabase\.com\/dashboard\/project\/([a-z0-9]+)/i.exec(url);
+    if (dash) url = `https://${dash[1].toLowerCase()}.supabase.co`;
+    else if (/^[a-z0-9]{20}$/i.test(url)) url = `https://${url.toLowerCase()}.supabase.co`;
+    else if (/^[a-z0-9]{20}\.supabase\.co$/i.test(url)) url = 'https://' + url.toLowerCase();
+    return { url, key: $('#yKey', el).value.replace(/\s+/g, ''), home: $('#yHome', el).value.trim() };
+  };
+  const msg = (text, detail = '') => {
+    const box = $('#yMsg', el);
+    box.innerHTML = `<b>${esc(text)}</b>${detail ? `<br><span style="opacity:.75">${esc(String(detail).toLowerCase().slice(0, 220))}</span>` : ''}`;
+    box.style.display = '';
+  };
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-gen]')) { $('#yHome', el).value = newHomeCode(); return; }
     if (e.target.closest('[data-test]') || e.target.closest('[data-save]')) {
       const v = read();
-      if (!okUrl(v.url) || !v.key || !v.home) { toast('kiểm tra lại địa chỉ, khóa và mã nhà'); return; }
+      $('#yUrl', el).value = v.url;
+      const kp = keyProblem(v.key);
+      if (!okUrl(v.url)) { msg('project url chưa đúng dạng', 'cần dạng https://xxxx.supabase.co'); return; }
+      if (kp) { msg(kp); return; }
+      if (!v.home) { msg('chưa có mã nhà, bấm “tạo mã mới”'); return; }
+      msg('đang kiểm tra…');
       const old = { url: CFG.url, key: CFG.key, home: CFG.home };
       Object.assign(CFG, v);
       try {
         await Sync.call('nha_pull', { p_home: v.home, p_since: '1970-01-01T00:00:00+00:00' });
         saveCfg();
         if (e.target.closest('[data-save]')) { sh.close(); S.lastSync = '1970-01-01T00:00:00+00:00'; Object.values(S.items).forEach(x => { x.dirty = true; }); save(true); Sync.start(); render(); toast('đã bật đồng bộ'); }
-        else toast('kết nối tốt');
+        else { msg('kết nối tốt, bấm lưu là xong'); toast('kết nối tốt'); }
       } catch (err) {
         Object.assign(CFG, old);
-        toast(/invalid|jwt|401|403/i.test(String(err && err.message)) ? 'khóa chưa đúng, chép lại publishable key nhé' : /404|function|nha_pull/i.test(String(err && err.message)) ? 'chưa thấy hàm của app, chạy lại file sql nhé' : 'không kết nối được, kiểm tra địa chỉ và mạng');
+        const raw = String((err && err.message) || err || '');
+        msg(explainSyncError(raw), raw);
       }
       return;
     }
@@ -1506,6 +1545,23 @@ function openSync() {
       CFG.url = CFG.key = CFG.home = ''; saveCfg(); Sync.start(); sh.close(); render(); toast('đã tắt đồng bộ');
     }
   });
+}
+function keyProblem(k) {
+  if (!k) return 'chưa dán khóa';
+  if (/^sb_secret_/i.test(k)) return 'đây là secret key, khóa này không dùng trên điện thoại được. chép publishable key, loại bắt đầu bằng sb_publishable_';
+  if (/^https?:|supabase\.co/i.test(k)) return 'ô khóa đang chứa địa chỉ web. dán publishable key vào ô này, còn địa chỉ để ở ô project url';
+  if (/^sb_publishable_/.test(k) ? k.length < 31 : /^eyJ/.test(k) ? k.split('.').length !== 3 : true)
+    return /^(sb_|eyJ)/.test(k) ? 'khóa có vẻ bị chép thiếu. bấm nút copy ngay cạnh publishable key rồi dán lại' : 'đây không giống publishable key. khóa đúng bắt đầu bằng sb_publishable_';
+  return '';
+}
+function explainSyncError(m) {
+  if (/secret api key/i.test(m)) return 'đây là secret key, cần dùng publishable key';
+  if (/legacy api keys are disabled/i.test(m)) return 'khóa anon kiểu cũ đã bị tắt trong dự án này, dùng publishable key thay vào';
+  if (/permission denied|42501/i.test(m)) return 'khóa đúng rồi nhưng app chưa có quyền gọi hàm. chạy lại file sql trong sql editor nhé';
+  if (/pgrst202|could not find the function|^404/i.test(m)) return 'dự án chưa có hàm của app. mở sql editor, dán file sql rồi bấm run';
+  if (/invalid api key|no api key|unregistered api key|^401/i.test(m)) return 'khóa không khớp với project url. kiểm tra hai ô này có cùng một dự án không';
+  if (/failed to fetch|load failed|networkerror|abort/i.test(m)) return 'không gọi được tới địa chỉ này. kiểm tra project url và mạng';
+  return 'chưa kết nối được';
 }
 function openInvite() {
   const link = Sync.inviteLink();
@@ -1656,13 +1712,14 @@ function addDemo() {
   mk({ kind: 'fix', thingId: lanh.id, date: M(-4), what: 'vệ sinh và bơm ga', cost: 550000, proId: thoLanh.id, note: 'ga r32' });
   mk({ kind: 'fix', thingId: giat.id, date: M(-9), what: 'thay van cấp nước', cost: 320000, note: 'bảo hành 3 tháng' });
 
-  const dien = mk({ kind: 'bill', name: 'tiền điện', icon: '⚡', dueDay: 10, unit: 'kwh', who: chung.id });
-  const nuoc = mk({ kind: 'bill', name: 'tiền nước', icon: '💧', dueDay: 15, unit: 'm³', who: chung.id });
-  const net = mk({ kind: 'bill', name: 'internet', icon: '🌐', dueDay: 5, unit: '', who: bap.id });
+  const dien = mk({ kind: 'bill', name: 'tiền điện', icon: '⚡', amt: 1100000, who: chung.id });
+  const nuoc = mk({ kind: 'bill', name: 'tiền nước', icon: '💧', amt: 210000, who: chung.id });
+  const net = mk({ kind: 'bill', name: 'internet', icon: '🌐', amt: 230000, who: bap.id });
   const ymOf = k => M(k).slice(0, 7);
-  [[-4, 1820, 742000], [-3, 1998, 806000], [-2, 2190, 880000], [-1, 2402, 1120000]].forEach(([k, idx, amt]) => mk({ kind: 'read', billId: dien.id, ym: ymOf(k), idx, amt, paid: true }));
-  [[-4, 118, 192000], [-3, 126, 205000], [-2, 133, 198000], [-1, 141, 214000]].forEach(([k, idx, amt]) => mk({ kind: 'read', billId: nuoc.id, ym: ymOf(k), idx, amt, paid: true }));
-  [-4, -3, -2, -1].forEach(k => mk({ kind: 'read', billId: net.id, ym: ymOf(k), idx: 0, amt: 230000, paid: true }));
+  [[-4, 742000], [-3, 806000], [-2, 880000], [-1, 1120000]].forEach(([k, amt]) => mk({ kind: 'read', billId: dien.id, ym: ymOf(k), amt, paid: true }));
+  [[-4, 192000], [-3, 205000], [-2, 198000], [-1, 214000]].forEach(([k, amt]) => mk({ kind: 'read', billId: nuoc.id, ym: ymOf(k), amt, paid: true }));
+  [-4, -3, -2, -1].forEach(k => mk({ kind: 'read', billId: net.id, ym: ymOf(k), amt: 230000, paid: true }));
+  mk({ kind: 'read', billId: net.id, ym: ymOf(0), amt: 230000, paid: true });
 
   save(true); render(false);
   toast('đã thêm dữ liệu mẫu của một nhà');
@@ -1725,6 +1782,7 @@ document.addEventListener('click', async e => {
     case 'shareshop': shareShopList(); break;
     case 'newbill': openBill(null); break;
     case 'openbill': { const b = get(id); if (b) openBill(b); break; }
+    case 'paybill': togglePaid(id); break;
     case 'bym': { ui.billYm = +v ? shiftYm(ui.billYm, +v) : today().slice(0, 7); render(); break; }
     case 'newpro': openPro(null); break;
     case 'openpro': { const p = get(id); if (p) openPro(p); break; }
