@@ -558,8 +558,9 @@ const Sync = {
     const b64 = btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return location.origin + location.pathname + '#m=' + b64;
   },
-  readInvite() {
-    const m = /[#&]m=([A-Za-z0-9\-_]+)/.exec(location.hash || '');
+  readInvite() { return this.parseInvite(location.hash || ''); },
+  parseInvite(text) {
+    const m = /[#&?]m=([A-Za-z0-9\-_]+)/.exec(String(text || ''));
     if (!m) return null;
     try {
       const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -688,7 +689,7 @@ function welcome() {
     <p>ghi việc nhà, lịch bảo trì máy móc, đồ dùng còn lại và hóa đơn vào một chỗ. người kia mở cùng một link là thấy y hệt.</p>
     <button class="btn primary" data-act="demo">dùng thử với dữ liệu mẫu</button>
     <button class="btn quiet" data-act="newtask">bắt đầu từ việc đầu tiên</button>
-    <p class="note-p">dữ liệu nằm trên máy bạn. muốn hai máy thấy chung thì vào tab nhà để bật đồng bộ.</p></div>`;
+    <p class="note-p">người trong nhà đã gửi link mời? <button class="more" data-act="joinlink" style="display:inline;font-size:13px;padding:0">dán link để vào sổ chung</button></p></div>`;
 }
 
 /* ================= việc ================= */
@@ -813,7 +814,8 @@ const menuRow = (act, icon, title, sub = '', cls = '', extra = '') => `<button c
 function syncRows() {
   if (!Sync.on()) {
     return `<p class="blank">mỗi máy đang giữ dữ liệu riêng. bật đồng bộ để hai người thấy chung một sổ, sửa bên này bên kia thấy ngay.</p>
-      ${menuRow('setupsync', IC.sync, 'bật đồng bộ hai máy', 'cần một tài khoản supabase miễn phí, làm một lần')}`;
+      ${menuRow('joinlink', IC.share, 'vào sổ chung bằng link mời', 'người trong nhà đã bật đồng bộ và gửi link cho bạn')}
+      ${menuRow('setupsync', IC.sync, 'bật đồng bộ hai máy', 'người đầu tiên làm bước này, cần tài khoản supabase')}`;
   }
   const when = CFG.lastOk ? new Date(CFG.lastOk) : null;
   const stateText = Sync.state === 'err' ? 'chưa kết nối được' : Sync.state === 'busy' ? 'đang đồng bộ…' : 'đang bật';
@@ -1560,7 +1562,7 @@ function openInvite() {
   const link = Sync.inviteLink();
   if (!link) { openSync(); return; }
   const sh = openSheet(`${sheetHead('mời người kia')}
-    <p class="note-p" style="margin:0 2px 10px">gửi link này cho người kia. mở bằng safari trên máy họ là vào chung sổ, rồi thêm vào màn hình chính.</p>
+    <p class="note-p" style="margin:0 2px 10px">gửi link này cho người kia. họ thêm app vào màn hình chính trước, mở app từ icon, vào tab nhà, chọn “vào sổ chung bằng link mời” rồi dán link này.</p>
     <label class="field"><textarea id="vLink" rows="3" readonly spellcheck="false">${esc(link)}</textarea></label>
     <div class="actions"><button class="btn" data-copy>chép link</button><button class="btn primary" data-share>gửi</button></div>
     <p class="note-p">Link chứa khóa của sổ nhà. chỉ gửi riêng cho người trong nhà.</p>`);
@@ -1577,12 +1579,14 @@ function openInvite() {
     }
   });
 }
-async function takeInvite(o) {
+async function takeInvite(o, pasted = false) {
   const already = Sync.on() && CFG.home === o.h;
-  history.replaceState(null, '', location.pathname + location.search);
-  if (already) return;
-  const ok = await ask('vào sổ nhà chung?', 'máy này sẽ dùng chung dữ liệu với người đã gửi link. dữ liệu đang có trên máy vẫn được giữ và gộp vào.', 'vào sổ chung');
-  if (!ok) return;
+  if (!pasted) history.replaceState(null, '', location.pathname + location.search);
+  if (already) { if (pasted) toast('máy này đã ở trong sổ chung rồi'); return; }
+  if (!pasted) {
+    const ok = await ask('vào sổ nhà chung?', 'máy này sẽ dùng chung dữ liệu với người đã gửi link. dữ liệu đang có trên máy vẫn được giữ và gộp vào.', 'vào sổ chung');
+    if (!ok) return;
+  }
   Object.assign(CFG, { url: o.u, key: o.k, home: o.h });
   saveCfg();
   S.lastSync = '1970-01-01T00:00:00+00:00';
@@ -1590,6 +1594,33 @@ async function takeInvite(o) {
   save(true);
   Sync.start();
   toast('đang lấy dữ liệu của nhà…');
+}
+
+// app ngoài màn hình chính giữ dữ liệu riêng với safari, nên phải vào sổ chung ngay trong app
+function openJoin() {
+  const sh = openSheet(`${sheetHead('vào sổ chung')}
+    <p class="note-p" style="margin:0 2px 10px">chép link mời người trong nhà gửi qua zalo hay tin nhắn (giữ vào link rồi chọn sao chép), sau đó dán vào đây.</p>
+    <label class="field"><textarea id="jLink" rows="3" placeholder="dán link mời vào đây" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>
+    <div class="actions"><button class="btn" data-paste>dán link đã chép</button><button class="btn primary" data-join>vào sổ chung</button></div>
+    <p class="note-p">mở app bằng icon ngoài màn hình chính rồi làm bước này. trang mở trong safari và app ngoài màn hình chính lưu dữ liệu riêng với nhau.</p>`);
+  const el = sh.el, box = $('#jLink', el);
+  const go = async () => {
+    const o = Sync.parseInvite(box.value);
+    if (!o) { nudge(box.parentElement); toast('chưa đúng link mời, link phải có đoạn #m='); return; }
+    sh.close();
+    await takeInvite(o, true);
+    render();
+  };
+  el.addEventListener('click', async e => {
+    if (e.target.closest('[data-paste]')) {
+      try {
+        const t = await navigator.clipboard.readText();
+        if (t) { box.value = t.trim(); if (Sync.parseInvite(box.value)) go(); else toast('trong bộ nhớ tạm chưa có link mời'); }
+      } catch (err) { box.focus(); toast('giữ vào ô trống rồi chọn dán'); }
+      return;
+    }
+    if (e.target.closest('[data-join]')) go();
+  });
 }
 
 /* ================= lịch iphone, chia sẻ, sao lưu ================= */
@@ -1789,6 +1820,7 @@ document.addEventListener('click', async e => {
     case 'syncnow': Sync.run(true); break;
     case 'catlist': openCatList(v === 'supply' ? 'supply' : 'thing'); break;
     case 'setupsync': openSync(); break;
+    case 'joinlink': openJoin(); break;
     case 'invite': openInvite(); break;
     case 'demo': addDemo(); break;
     case 'cleardemo': clearDemo(); break;
